@@ -1,6 +1,6 @@
 {
   "name": "@spotify-effect/browser",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -32,7 +32,7 @@
     "build": "tsup src/index.ts --format cjs,esm --dts"
   },
   "dependencies": {
-    "@spotify-effect/core": "^0.7.0"
+    "@spotify-effect/core": "^0.8.0"
   },
   "devDependencies": {
     "effect": "4.1.4"
