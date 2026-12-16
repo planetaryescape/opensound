@@ -21,6 +21,20 @@ This is an **isomorphic** (works in both Node.js and browser environments) Effec
 
 These are entry points of one JSR package. Internal Bun workspaces retain their existing `@spotify-effect/*` names.
 
+## Durable Spotify sessions
+
+Pass `tokenStoreLayer: Layer.succeed(SpotifyTokenStore, { load, save, clear })` to
+`makeSpotifyLayer` for a single user and client. `load` returns an Effect of
+`Option<SpotifyUserTokens>`; `save` and `clear` return Effects of void. Report
+storage failures with `SpotifyStorageError`. Without a store, sessions stay in memory.
+
+The first request restores credentials. Explicitly calling `setRefreshableUserTokens`
+after authorization installs and saves the new grant. Refresh saves the replacement
+access token, expiry (Unix milliseconds) and rotated or retained refresh token before
+the API request. `SpotifyReauthorizationRequired` signals a revoked grant during
+automatic refresh. Call `session.clear()` on logout. Refreshes serialize within
+one session; use a single writer or coordinate across processes sharing a grant.
+
 ## Standalone tools
 
 - **[gbpm](tools/gbpm):** A Rust/FFmpeg CLI for preparing MP3 mixes and still-image MP4 videos from job files, with optional intro overlays and explicit metadata. Its binary releases are independent of the Spotify SDK.

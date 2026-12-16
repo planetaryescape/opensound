@@ -9,7 +9,8 @@ export const GetRefreshableUserTokensResponseSchema = Schema.Struct({
 });
 
 export const GetRefreshedAccessTokenResponseSchema = Schema.Struct({
-  access_token: Schema.String,
+  refresh_token: Schema.optionalKey(Schema.NonEmptyString),
+  access_token: Schema.NonEmptyString,
   token_type: Schema.Literal("Bearer"),
   expires_in: Schema.Number,
   scope: Schema.optionalKey(Schema.String),

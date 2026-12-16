@@ -1,6 +1,7 @@
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import type { HttpClient } from "effect/http";
+import type { SpotifyTokenStore } from "./SpotifyTokenStore";
 
 export interface SpotifyRetryConfig {
   readonly maxRetries?: number;
@@ -22,6 +23,7 @@ export interface SpotifyCredentials {
 }
 
 export interface SpotifyLayerOptions extends SpotifyApiOptions {
+  readonly tokenStoreLayer?: Layer.Layer<SpotifyTokenStore>;
   readonly httpClientLayer?: Layer.Layer<HttpClient.HttpClient>;
 }
 

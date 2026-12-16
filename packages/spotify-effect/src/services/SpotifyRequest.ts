@@ -116,7 +116,7 @@ type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
 
 export interface AccessTokenResolver {
   getAccessToken(): Effect.Effect<string, SpotifyRequestError, HttpClient.HttpClient>;
-  invalidateAccessToken(): Effect.Effect<void>;
+  invalidateAccessToken(rejected?: string): Effect.Effect<void>;
 }
 
 const setUrlParams = (
@@ -287,7 +287,7 @@ const makeRequestWithAuthRetry = <A>(
       if (result.error._tag === "SpotifyHttpError" && result.error.status === 401) {
         yield* Effect.annotateCurrentSpan({ "spotify.auth.retry_on_unauthorized": true });
         yield* Effect.withSpan(
-          accessTokenResolver.invalidateAccessToken(),
+          accessTokenResolver.invalidateAccessToken(accessToken),
           "spotify.auth.invalidate",
         );
 
@@ -478,7 +478,7 @@ export class SpotifyRequest extends Context.Service<
             auth,
             canUseClientCredentials,
           }),
-        invalidateAccessToken: () => session.invalidateAccessToken(),
+        invalidateAccessToken: (rejected) => session.invalidateAccessToken(rejected),
       },
       config.retry,
     );

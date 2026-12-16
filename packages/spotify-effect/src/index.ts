@@ -19,6 +19,7 @@ export { SpotifyAuth } from "./services/SpotifyAuth";
 export { SpotifyConfig, SpotifySessionConfig } from "./services/SpotifyConfig";
 export { SpotifyRequest } from "./services/SpotifyRequest";
 export { SpotifySession } from "./services/SpotifySession";
+export { SpotifyTokenStore, type SpotifyUserTokens } from "./services/SpotifyTokenStore";
 export { Tracks } from "./services/Tracks";
 export { Users } from "./services/Users";
 export { layer as albumsLayer } from "./api/Albums";
@@ -35,6 +36,8 @@ export { layer as tracksLayer } from "./api/Tracks";
 export { layer as usersLayer } from "./api/Users";
 export {
   SpotifyConfigurationError,
+  SpotifyStorageError,
+  SpotifyReauthorizationRequired,
   SpotifyHttpError,
   SpotifyParseError,
   SpotifyRateLimitError,

@@ -1,6 +1,7 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import {
   Albums,
@@ -17,6 +18,8 @@ import {
   SpotifyAuth,
   SpotifyConfigurationError,
   SpotifySession,
+  SpotifyTokenStore,
+  SpotifyStorageError,
   TOKEN_URL,
   Tracks,
   Users,
@@ -127,19 +130,21 @@ export class SpotifyBrowser extends Context.Service<
 >()("spotify-effect/SpotifyBrowser") {
   static layer(options: SpotifyBrowserOptions) {
     const session = makeSpotifyBrowserSession(options.session);
-    const getCredentials = (): SpotifyCredentials => {
-      const tokens = session.getTokens();
-
-      if (tokens === undefined) {
-        return {};
-      }
-
-      return {
-        accessToken: tokens.accessToken,
-        accessTokenExpiresAt: tokens.accessTokenExpiresAt,
-        refreshToken: tokens.refreshToken,
-      };
-    };
+    const tokenStoreLayer = Layer.succeed(SpotifyTokenStore, {
+      load: Effect.try({
+        try: () => Option.fromNullishOr(session.getTokens()),
+        catch: () => new SpotifyStorageError({ operation: "load" }),
+      }),
+      save: ({ accessToken, refreshToken, accessTokenExpiresAt }) =>
+        Effect.try({
+          try: () => session.setTokens({ accessToken, refreshToken, accessTokenExpiresAt }),
+          catch: () => new SpotifyStorageError({ operation: "save" }),
+        }),
+      clear: Effect.try({
+        try: () => session.clearTokens(),
+        catch: () => new SpotifyStorageError({ operation: "clear" }),
+      }),
+    });
 
     const make = Effect.gen(function* () {
       const auth = yield* SpotifyAuth;
@@ -157,16 +162,7 @@ export class SpotifyBrowser extends Context.Service<
       const tracks = yield* Tracks;
       const users = yield* Users;
       const context = yield* Effect.context();
-      const clearStoredTokens = Effect.gen(function* () {
-        yield* spotifySession.setRefreshableUserTokens({
-          access_token: "",
-          token_type: "Bearer",
-          expires_in: 0,
-          scope: "",
-          refresh_token: "",
-        });
-        session.clearTokens();
-      });
+      const clearStoredTokens = spotifySession.clear();
 
       return {
         auth: {
@@ -219,7 +215,6 @@ export class SpotifyBrowser extends Context.Service<
               };
 
               yield* spotifySession.setRefreshableUserTokens(result);
-              session.setTokens(tokens);
               session.clearCallbackParams(new URL(window.location.href));
 
               return tokens;
@@ -240,15 +235,13 @@ export class SpotifyBrowser extends Context.Service<
                 ),
               );
 
-              const existing = session.getTokens();
               const tokens: BrowserRefreshableTokens = {
                 accessToken: result.access_token,
-                refreshToken: existing?.refreshToken ?? refreshToken,
+                refreshToken: result.refresh_token ?? refreshToken,
                 accessTokenExpiresAt: Date.now() + result.expires_in * 1000,
               };
 
               yield* spotifySession.updateRefreshedAccessToken(tokens.refreshToken, result);
-              session.setTokens(tokens);
 
               return tokens;
             }),
@@ -259,7 +252,6 @@ export class SpotifyBrowser extends Context.Service<
             Effect.runSyncWith(context)(
               spotifySession.setRefreshableUserTokens(tokensToRefreshableResponse(tokens)),
             );
-            session.setTokens(tokens);
           },
 
           logout: (): void => {
@@ -283,16 +275,14 @@ export class SpotifyBrowser extends Context.Service<
       };
     });
 
-    const spotifyLayer = makeSpotifyBrowserLayer(
-      {
-        clientId: options.clientId,
-        redirectUri: options.redirectUri ?? "",
-        ...(options.httpClientLayer === undefined
-          ? null
-          : { httpClientLayer: options.httpClientLayer }),
-      },
-      getCredentials(),
-    );
+    const spotifyLayer = makeSpotifyBrowserLayer({
+      tokenStoreLayer,
+      clientId: options.clientId,
+      redirectUri: options.redirectUri ?? "",
+      ...(options.httpClientLayer === undefined
+        ? null
+        : { httpClientLayer: options.httpClientLayer }),
+    });
 
     return Layer.effect(SpotifyBrowser)(make).pipe(Layer.provideMerge(spotifyLayer));
   }

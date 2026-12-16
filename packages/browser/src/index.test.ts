@@ -115,6 +115,7 @@ describe("SpotifyBrowser", () => {
         return new Response(
           JSON.stringify({
             access_token: "fresh-token",
+            refresh_token: "rotated-token",
             token_type: "Bearer",
             expires_in: 1800,
             scope: "",
@@ -144,7 +145,9 @@ describe("SpotifyBrowser", () => {
 
     const program = Effect.gen(function* () {
       const spotify = yield* SpotifyBrowser;
-      return yield* spotify.browse.getNewReleases();
+      const releases = yield* spotify.browse.getNewReleases();
+      expect(spotify.auth.getTokens()?.refreshToken).toBe("rotated-token");
+      return releases;
     }).pipe(
       Effect.provide(
         makeBrowserLayer(layer, {

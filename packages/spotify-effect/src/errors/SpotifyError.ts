@@ -34,7 +34,17 @@ export class SpotifyRateLimitError extends Data.TaggedError("SpotifyRateLimitErr
   readonly retryAfterSeconds: number;
 }> {}
 
+export class SpotifyStorageError extends Data.TaggedError("SpotifyStorageError")<{
+  readonly operation: "load" | "save" | "clear";
+}> {}
+
+export class SpotifyReauthorizationRequired extends Data.TaggedError(
+  "SpotifyReauthorizationRequired",
+)<{}> {}
+
 export type SpotifyRequestError =
+  | SpotifyStorageError
+  | SpotifyReauthorizationRequired
   | SpotifyTransportError
   | SpotifyHttpError
   | SpotifyParseError

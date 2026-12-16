@@ -32,7 +32,10 @@ export const makeSpotifyLayer = (
     makeSpotifySessionConfigLayer(credentials),
   );
   const authLayer = SpotifyAuth.layer.pipe(Layer.provideMerge(baseLayer));
-  const sessionLayer = SpotifySession.layer.pipe(Layer.provideMerge(baseLayer));
+  const sessionLayer = SpotifySession.layer.pipe(
+    Layer.provideMerge(baseLayer),
+    Layer.provide(options.tokenStoreLayer ?? Layer.empty),
+  );
   const requestDependencies = Layer.mergeAll(baseLayer, authLayer, sessionLayer);
   const requestLayer = SpotifyRequest.layer.pipe(Layer.provideMerge(requestDependencies));
   const domainDependencies = Layer.mergeAll(requestDependencies, requestLayer);
