@@ -16,10 +16,11 @@ This is an **isomorphic** (works in both Node.js and browser environments) Effec
 ## Packages
 
 - **`@planetaryescape/opensound`**: Core SDK with API clients, auth flows, and shared helpers
+- **[`@planetaryescape/opensound/apple-effect`](packages/apple-effect)**: Apple Music developer authentication and storefront-specific song lookups by ID or ISRC
 - **`@planetaryescape/opensound/browser`**: PKCE/session helpers and `SpotifyBrowser`
 - **`@planetaryescape/opensound/otel-node`**: Optional Node OpenTelemetry integration
 
-These are entry points of one JSR package. Internal Bun workspaces retain their existing `@spotify-effect/*` names.
+These are entry points of one JSR package.
 
 ## Durable Spotify sessions
 

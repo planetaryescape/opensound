@@ -1,9 +1,10 @@
 {
   "name": "@planetaryescape/opensound",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "license": "MIT",
   "exports": {
     ".": "./index.js",
+    "./apple-effect": "./apple-effect.js",
     "./browser": "./browser.js",
     "./otel-node": "./otel-node.js"
   },
@@ -13,6 +14,8 @@
       "jsr.json",
       "index.js",
       "index.d.ts",
+      "apple-effect.js",
+      "apple-effect.d.ts",
       "browser.js",
       "browser.d.ts",
       "otel-node.js",

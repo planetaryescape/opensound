@@ -25,7 +25,9 @@ try {
   );
   await Bun.write(
     join(directory, "consumer.ts"),
-    `import { Effect } from "effect";
+    `import { Effect, Redacted } from "effect";
+import { FetchHttpClient } from "effect/http";
+import { AppleCatalog, catalogLayer, type CatalogError, type Song } from "@planetaryescape/opensound/apple-effect";
 import { Tracks, type Track, type PrivateUser, type SpotifyRequestError } from "@planetaryescape/opensound";
 import { SpotifyBrowser } from "@planetaryescape/opensound/browser";
 import { makeNodeTelemetryLayer } from "@planetaryescape/opensound/otel-node";
@@ -41,6 +43,19 @@ const track: Effect.Effect<Track, SpotifyRequestError, Tracks> = Effect.gen(func
 if (!Effect.isEffect(profile) || !Effect.isEffect(track) || typeof makeNodeTelemetryLayer !== "function") {
   throw new Error("Published entry points are invalid");
 }
+const lookup: Effect.Effect<readonly Song[], CatalogError, AppleCatalog> =
+  AppleCatalog.use((catalog) => catalog.songsByIsrc("za", ["USQE92100257"]));
+const songs = await Effect.runPromise(lookup.pipe(
+  Effect.provide(catalogLayer({ token: Effect.succeed(Redacted.make("fixture")) })),
+  Effect.provideService(FetchHttpClient.Fetch, async (input) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.pathname !== "/v1/catalog/za/songs" || url.searchParams.get("filter[isrc]") !== "USQE92100257") {
+      throw new Error("Unexpected Apple Music query");
+    }
+    return Response.json({ data: [] });
+  }),
+));
+if (songs.length !== 0) throw new Error("Unexpected Apple Music result");
 console.log("Published JSR entry points load in Bun with typed Effect services.");
 `,
   );

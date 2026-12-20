@@ -20,6 +20,7 @@ const jsr = Schema.decodeUnknownSync(manifest)(await Bun.file(join(root, "jsr.js
 const packages = await Promise.all(
   [
     { directory: "spotify-effect", entry: "index" },
+    { directory: "apple-effect", entry: "apple-effect" },
     { directory: "browser", entry: "browser" },
     { directory: "otel-node", entry: "otel-node" },
   ].map(async ({ directory, entry }) => {

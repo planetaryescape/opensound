@@ -2,7 +2,9 @@
   "$schema": "https://unpkg.com/@changesets/config@2.3.1/schema.json",
   "changelog": "@changesets/cli/changelog",
   "commit": false,
-  "fixed": [["@spotify-effect/core", "@spotify-effect/browser", "@spotify-effect/otel-node"]],
+  "fixed": [
+    ["@spotify-effect/core", "@spotify-effect/browser", "@spotify-effect/otel-node", "apple-effect"]
+  ],
   "linked": [],
   "access": "public",
   "baseBranch": "main",

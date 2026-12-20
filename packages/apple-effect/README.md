@@ -4,7 +4,7 @@ Server-side Apple Music catalogue lookups for Effect 4. Keep the MusicKit privat
 
 ```ts
 import { Effect } from "effect";
-import { AppleCatalog, catalogLayer, developerToken, type AppleCredentials } from "apple-effect";
+import { AppleCatalog, catalogLayer, developerToken, type AppleCredentials } from "@planetaryescape/opensound/apple-effect";
 
 export const lookup = (credentials: AppleCredentials) => {
   const live = catalogLayer({ token: developerToken(credentials) });
