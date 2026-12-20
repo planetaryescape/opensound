@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
+import { pages } from "../../../../shared/pages";
 import type { CursorBasedPaging, Paging } from "../model/SpotifyObjects";
 
 export type PaginatedFetch<T, E, R> = (
@@ -7,26 +8,16 @@ export type PaginatedFetch<T, E, R> = (
   limit: number,
 ) => Effect.Effect<Paging<T>, E, R>;
 
-const fetchPageStream = <T, E, R>(
-  fetch: PaginatedFetch<T, E, R>,
-  offset: number,
-  pageSize: number,
-): Stream.Stream<T, E, R> =>
-  Stream.fromEffect(fetch(offset, pageSize)).pipe(
-    Stream.flatMap((page) => {
-      const items = Stream.make(...page.items);
-      if (page.next === null || page.items.length === 0) return items;
-      return Stream.concat(
-        items,
-        Stream.suspend(() => fetchPageStream(fetch, offset + page.items.length, pageSize)),
-      );
-    }),
-  );
-
 export const paginateStream = <T, E, R>(
   fetch: PaginatedFetch<T, E, R>,
   pageSize = 20,
-): Stream.Stream<T, E, R> => fetchPageStream(fetch, 0, pageSize);
+): Stream.Stream<T, E, R> =>
+  pages((offset) =>
+    Effect.map(fetch(offset, pageSize), ({ items, next }) => ({
+      items,
+      nextOffset: next === null || !items.length ? null : offset + items.length,
+    })),
+  );
 
 export const paginateAll = <T, E, R>(
   fetch: PaginatedFetch<T, E, R>,

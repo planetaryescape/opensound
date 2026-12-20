@@ -1,4 +1,10 @@
 export {
+  reconcileWindow,
+  recordingMatch,
+  qualifiesForScrobble,
+  type Recording,
+} from "../../../shared/listening";
+export {
   cursorPaginateAll,
   cursorPaginateStream,
   paginateAll,
