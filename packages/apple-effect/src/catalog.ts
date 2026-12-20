@@ -1,4 +1,5 @@
-import { Data, Effect, Redacted, Schema } from "effect";
+import { Context, Data, Effect, Layer, type Redacted, Schema } from "effect";
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import type { AppleAuthError } from "./auth";
 
 const Storefront = Schema.String.check(Schema.isPattern(/^[a-z]{2}$/));
@@ -22,7 +23,7 @@ export const Song = Schema.Struct({
 });
 export interface Song extends Schema.Schema.Type<typeof Song> {}
 
-const decodeSongs = Schema.decodeUnknownEffect(Schema.Struct({ data: Schema.Array(Song) }));
+const decodeSongs = HttpClientResponse.schemaBodyJson(Schema.Struct({ data: Schema.Array(Song) }));
 const validStorefront = Schema.is(Storefront);
 const validId = Schema.is(SongId);
 const validIsrc = Schema.is(Isrc);
@@ -41,72 +42,94 @@ export class AppleResponseError extends Data.TaggedError("AppleResponseError") {
 
 export interface CatalogOptions {
   readonly token: Effect.Effect<Redacted.Redacted<string>, AppleAuthError>;
-  readonly fetch?: (url: URL, init: RequestInit) => Promise<Response>;
 }
 
-const sendRequest = (url: URL, init: RequestInit) => globalThis.fetch(url, init);
+export type CatalogError =
+  | AppleAuthError
+  | AppleInputError
+  | AppleHttpError
+  | AppleTransportError
+  | AppleResponseError;
 
-export const makeCatalog = ({ token, fetch: send = sendRequest }: CatalogOptions) => {
-  const request = Effect.fn("AppleMusic.catalog")(function* (url: URL) {
-    const bearer = yield* token;
-    const result = yield* Effect.tryPromise({
-      try: async (signal) => {
-        const response = await send(url, {
-          signal,
-          redirect: "error",
-          headers: { Authorization: `Bearer ${Redacted.value(bearer)}` },
-        });
-        if (response.status !== 200) {
-          await response.body?.cancel().catch(() => undefined);
-          return { status: response.status, retryAfter: response.headers.get("Retry-After") };
-        }
-        const json: unknown = await response.json().catch(() => undefined);
-        return { json };
-      },
-      catch: () => new AppleTransportError(),
-    });
-    if (result.status !== undefined) {
-      const value = result.retryAfter;
-      const seconds = value !== null && /^\d+$/.test(value) ? Number(value) : undefined;
-      return yield* new AppleHttpError({
-        status: result.status,
-        retryAfterSeconds: Number.isSafeInteger(seconds) ? seconds : undefined,
-      });
-    }
-    const { data } = yield* decodeSongs(result.json).pipe(
-      Effect.mapError(() => new AppleResponseError()),
-    );
-    return data;
-  });
+export class AppleCatalog extends Context.Service<
+  AppleCatalog,
+  {
+    readonly song: (storefront: string, id: string) => Effect.Effect<Song, CatalogError>;
+    readonly songsByIsrc: (
+      storefront: string,
+      isrcs: readonly string[],
+    ) => Effect.Effect<readonly Song[], CatalogError>;
+  }
+>()("apple-effect/AppleCatalog") {}
 
-  const song = Effect.fn("AppleMusic.song")(function* (storefront: string, id: string) {
-    if (!validStorefront(storefront)) return yield* new AppleInputError({ field: "storefront" });
-    if (!validId(id)) return yield* new AppleInputError({ field: "id" });
-    const data = yield* request(
-      new URL(`https://api.music.apple.com/v1/catalog/${storefront}/songs/${id}`),
-    );
-    const [item] = data;
-    if (data.length !== 1 || item?.id !== id) return yield* new AppleResponseError();
-    return item;
-  });
-
-  const songsByIsrc = Effect.fn("AppleMusic.songsByIsrc")(function* (
-    storefront: string,
-    isrcs: readonly string[],
-  ) {
-    if (!validStorefront(storefront)) return yield* new AppleInputError({ field: "storefront" });
-    const codes = new Set(isrcs);
-    if (codes.size === 0 || codes.size > 25 || !isrcs.every(validIsrc)) {
-      return yield* new AppleInputError({ field: "isrcs" });
-    }
-    const url = new URL(`https://api.music.apple.com/v1/catalog/${storefront}/songs`);
-    url.searchParams.set("filter[isrc]", Array.from(codes).join(","));
-    const data = yield* request(url);
-    if (data.some(({ attributes }) => !attributes.isrc || !codes.has(attributes.isrc))) {
-      return yield* new AppleResponseError();
-    }
-    return data;
-  });
-
-  return { song, songsByIsrc };
+const retryAfter = (value: string | undefined) => {
+  const seconds = value !== undefined && /^\d+$/.test(value) ? Number(value) : undefined;
+  return Number.isSafeInteger(seconds) ? seconds : undefined;
 };
+
+const readResponse = HttpClientResponse.matchStatus({
+  200: (response) =>
+    decodeSongs(response).pipe(
+      Effect.map(({ data }) => data),
+      Effect.mapError(() => new AppleResponseError()),
+    ),
+  orElse: ({ status, headers }) =>
+    Effect.fail(
+      new AppleHttpError({
+        status,
+        retryAfterSeconds: retryAfter(headers["retry-after"]),
+      }),
+    ),
+});
+
+export const catalogLayer = ({ token }: CatalogOptions) =>
+  Layer.effect(
+    AppleCatalog,
+    Effect.gen(function* () {
+      const client = HttpClient.withScope(yield* HttpClient.HttpClient);
+      const request = Effect.fn("AppleMusic.catalog")(function* (url: URL) {
+        const bearer = yield* token;
+        return yield* HttpClientRequest.get(url).pipe(
+          HttpClientRequest.bearerToken(bearer),
+          client.execute,
+          Effect.mapError(() => new AppleTransportError()),
+          Effect.flatMap(readResponse),
+          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+          Effect.scoped,
+        );
+      });
+
+      const song = Effect.fn("AppleMusic.song")(function* (storefront: string, id: string) {
+        if (!validStorefront(storefront))
+          return yield* new AppleInputError({ field: "storefront" });
+        if (!validId(id)) return yield* new AppleInputError({ field: "id" });
+        const data = yield* request(
+          new URL(`https://api.music.apple.com/v1/catalog/${storefront}/songs/${id}`),
+        );
+        const [item] = data;
+        if (data.length !== 1 || item?.id !== id) return yield* new AppleResponseError();
+        return item;
+      });
+
+      const songsByIsrc = Effect.fn("AppleMusic.songsByIsrc")(function* (
+        storefront: string,
+        isrcs: readonly string[],
+      ) {
+        if (!validStorefront(storefront))
+          return yield* new AppleInputError({ field: "storefront" });
+        const codes = new Set(isrcs);
+        if (codes.size === 0 || codes.size > 25 || !isrcs.every(validIsrc)) {
+          return yield* new AppleInputError({ field: "isrcs" });
+        }
+        const url = new URL(`https://api.music.apple.com/v1/catalog/${storefront}/songs`);
+        url.searchParams.set("filter[isrc]", Array.from(codes).join(","));
+        const data = yield* request(url);
+        if (data.some(({ attributes }) => !attributes.isrc || !codes.has(attributes.isrc))) {
+          return yield* new AppleResponseError();
+        }
+        return data;
+      });
+
+      return { song, songsByIsrc };
+    }),
+  ).pipe(Layer.provide(FetchHttpClient.layer));

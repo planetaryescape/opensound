@@ -6,5 +6,7 @@ export {
   AppleTransportError,
   type CatalogOptions,
   Song,
-  makeCatalog,
+  AppleCatalog,
+  type CatalogError,
+  catalogLayer,
 } from "./catalog";

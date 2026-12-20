@@ -1,6 +1,7 @@
 import { Effect, Redacted } from "effect";
+import { FetchHttpClient } from "effect/http";
 import { describe, expect, it } from "vitest";
-import { makeCatalog, type CatalogOptions } from "./index";
+import { AppleCatalog, catalogLayer } from "./index";
 
 const isrc = "USQE92100257";
 const song = {
@@ -16,8 +17,21 @@ const song = {
     isrc,
   },
 };
-const catalog = (send: NonNullable<CatalogOptions["fetch"]>) =>
-  makeCatalog({ token: Effect.succeed(Redacted.make("test-token")), fetch: send });
+const catalog = (send: (url: URL, init: RequestInit) => Promise<Response>) => {
+  const layer = catalogLayer({ token: Effect.succeed(Redacted.make("test-token")) });
+  const run = <A, E>(lookup: Effect.Effect<A, E, AppleCatalog>) =>
+    lookup.pipe(
+      Effect.provide(layer),
+      Effect.provideService(FetchHttpClient.Fetch, (input, init) =>
+        send(new URL(input instanceof Request ? input.url : input), init ?? {}),
+      ),
+    );
+  return {
+    song: (storefront: string, id: string) => run(AppleCatalog.use((c) => c.song(storefront, id))),
+    songsByIsrc: (storefront: string, codes: readonly string[]) =>
+      run(AppleCatalog.use((c) => c.songsByIsrc(storefront, codes))),
+  };
+};
 
 const failure = (lookup: Effect.Effect<unknown, unknown>) => Effect.runPromise(Effect.flip(lookup));
 

@@ -3,11 +3,14 @@
 Server-side Apple Music catalogue lookups for Effect 4. Keep the MusicKit private key on the server. Catalogue reads use a developer token and require no listener sign-in.
 
 ```ts
-import { developerToken, makeCatalog, type AppleCredentials } from "apple-effect";
+import { Effect } from "effect";
+import { AppleCatalog, catalogLayer, developerToken, type AppleCredentials } from "apple-effect";
 
 export const lookup = (credentials: AppleCredentials) => {
-  const catalog = makeCatalog({ token: developerToken(credentials) });
-  return catalog.songsByIsrc("za", ["USQE92100257"]);
+  const live = catalogLayer({ token: developerToken(credentials) });
+  return AppleCatalog.use((catalog) => catalog.songsByIsrc("za", ["USQE92100257"])).pipe(
+    Effect.provide(live),
+  );
 };
 ```
 
