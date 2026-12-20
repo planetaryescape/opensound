@@ -1,5 +1,12 @@
-import { Context, Data, Effect, Layer, type Redacted, Schema } from "effect";
-import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { Context, Data, Effect, Layer, Redacted, Schema } from "effect";
+import {
+  FetchHttpClient,
+  Headers,
+  HttpClient,
+  HttpClientRequest,
+  HttpClientResponse,
+} from "effect/http";
+import { Artwork, Resource } from "./resources";
 import type { AppleAuthError } from "./auth";
 
 const Storefront = Schema.String.check(Schema.isPattern(/^[a-z]{2}$/));
@@ -15,6 +22,7 @@ export const Song = Schema.Struct({
     artistName: Schema.NonEmptyString,
     albumName: Schema.NonEmptyString,
     url: SongUrl,
+    artwork: Schema.optionalKey(Artwork),
     isrc: Schema.optionalKey(Isrc),
     durationInMillis: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
     trackNumber: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
@@ -23,13 +31,13 @@ export const Song = Schema.Struct({
 });
 export interface Song extends Schema.Schema.Type<typeof Song> {}
 
-const decodeSongs = HttpClientResponse.schemaBodyJson(Schema.Struct({ data: Schema.Array(Song) }));
+const Songs = Schema.Struct({ data: Schema.Array(Song) });
 const validStorefront = Schema.is(Storefront);
 const validId = Schema.is(SongId);
 const validIsrc = Schema.is(Isrc);
 
 export class AppleInputError extends Data.TaggedError("AppleInputError")<{
-  readonly field: "storefront" | "id" | "isrcs";
+  readonly field: "storefront" | "id" | "isrcs" | "offset" | "limit" | "kind";
 }> {}
 
 export class AppleHttpError extends Data.TaggedError("AppleHttpError")<{
@@ -55,6 +63,11 @@ export class AppleCatalog extends Context.Service<
   AppleCatalog,
   {
     readonly song: (storefront: string, id: string) => Effect.Effect<Song, CatalogError>;
+    readonly resource: (
+      storefront: string,
+      kind: "songs" | "albums" | "artists",
+      id: string,
+    ) => Effect.Effect<Resource, CatalogError>;
     readonly songsByIsrc: (
       storefront: string,
       isrcs: readonly string[],
@@ -67,36 +80,76 @@ const retryAfter = (value: string | undefined) => {
   return Number.isSafeInteger(seconds) ? seconds : undefined;
 };
 
-const readResponse = HttpClientResponse.matchStatus({
-  200: (response) =>
-    decodeSongs(response).pipe(
-      Effect.map(({ data }) => data),
-      Effect.mapError(() => new AppleResponseError()),
-    ),
-  orElse: ({ status, headers }) =>
-    Effect.fail(
-      new AppleHttpError({
-        status,
-        retryAfterSeconds: retryAfter(headers["retry-after"]),
-      }),
-    ),
-});
+export interface ListenerOptions extends CatalogOptions {
+  readonly userToken: Effect.Effect<Redacted.Redacted<string>, AppleAuthError>;
+}
+
+export const makeReader = (options: CatalogOptions, userToken?: ListenerOptions["userToken"]) =>
+  Effect.gen(function* () {
+    const client = HttpClient.withScope(yield* HttpClient.HttpClient);
+    return <A>(url: URL, schema: Schema.Codec<A, unknown>) =>
+      Effect.gen(function* () {
+        const bearer = yield* options.token;
+        const request = HttpClientRequest.get(url).pipe(HttpClientRequest.bearerToken(bearer));
+        const authenticated = userToken
+          ? HttpClientRequest.setHeader(
+              request,
+              "Music-User-Token",
+              Redacted.value(yield* userToken),
+            )
+          : request;
+        const names = yield* Headers.CurrentRedactedNames;
+        return yield* client.execute(authenticated).pipe(
+          Effect.mapError(() => new AppleTransportError()),
+          Effect.flatMap(
+            HttpClientResponse.matchStatus({
+              200: (response) =>
+                HttpClientResponse.schemaBodyJson(schema)(response).pipe(
+                  Effect.mapError(() => new AppleResponseError()),
+                ),
+              orElse: ({ status, headers }) =>
+                Effect.fail(
+                  new AppleHttpError({
+                    status,
+                    retryAfterSeconds: retryAfter(headers["retry-after"]),
+                  }),
+                ),
+            }),
+          ),
+          Effect.provideService(Headers.CurrentRedactedNames, [...names, "music-user-token"]),
+          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+          Effect.scoped,
+        );
+      });
+  });
 
 export const catalogLayer = ({ token }: CatalogOptions) =>
   Layer.effect(
     AppleCatalog,
     Effect.gen(function* () {
-      const client = HttpClient.withScope(yield* HttpClient.HttpClient);
-      const request = Effect.fn("AppleMusic.catalog")(function* (url: URL) {
-        const bearer = yield* token;
-        return yield* HttpClientRequest.get(url).pipe(
-          HttpClientRequest.bearerToken(bearer),
-          client.execute,
-          Effect.mapError(() => new AppleTransportError()),
-          Effect.flatMap(readResponse),
-          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
-          Effect.scoped,
+      const read = yield* makeReader({ token });
+      const request = Effect.fn("AppleMusic.catalog")((url: URL) =>
+        Effect.map(read(url, Songs), (r) => r.data),
+      );
+      const resource = Effect.fn("AppleMusic.resource")(function* (
+        storefront: string,
+        kind: "albums" | "artists" | "songs",
+        id: string,
+      ) {
+        if (!validStorefront(storefront))
+          return yield* new AppleInputError({ field: "storefront" });
+        if (!validId(id)) return yield* new AppleInputError({ field: "id" });
+        if (!["songs", "albums", "artists"].includes(kind))
+          return yield* new AppleInputError({ field: "kind" });
+        const {
+          data: [item],
+        } = yield* read(
+          new URL(`https://api.music.apple.com/v1/catalog/${storefront}/${kind}/${id}`),
+          Schema.Struct({ data: Schema.Tuple([Resource]) }),
         );
+        if (item.id !== id || item.type !== kind || !item.attributes)
+          return yield* new AppleResponseError();
+        return item;
       });
 
       const song = Effect.fn("AppleMusic.song")(function* (storefront: string, id: string) {
@@ -130,6 +183,6 @@ export const catalogLayer = ({ token }: CatalogOptions) =>
         return data;
       });
 
-      return { song, songsByIsrc };
+      return { song, songsByIsrc, resource };
     }),
   ).pipe(Layer.provide(FetchHttpClient.layer));
