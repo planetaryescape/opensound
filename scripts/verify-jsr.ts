@@ -27,7 +27,8 @@ try {
     join(directory, "consumer.ts"),
     `import { Effect, Redacted } from "effect";
 import { FetchHttpClient } from "effect/http";
-import { AppleCatalog, catalogLayer, type CatalogError, type Song } from "@planetaryescape/opensound/apple-effect";
+import { AppleCatalog, AppleListener, listenerLayer, catalogLayer, type CatalogError, type Song } from "@planetaryescape/opensound/apple-effect";
+import { qualifiesForScrobble, reconcileWindow } from "@planetaryescape/opensound";
 import { Tracks, type Track, type PrivateUser, type SpotifyRequestError } from "@planetaryescape/opensound";
 import { SpotifyBrowser } from "@planetaryescape/opensound/browser";
 import { makeNodeTelemetryLayer } from "@planetaryescape/opensound/otel-node";
@@ -56,6 +57,14 @@ const songs = await Effect.runPromise(lookup.pipe(
   }),
 ));
 if (songs.length !== 0) throw new Error("Unexpected Apple Music result");
+const token = Effect.succeed(Redacted.make("fixture"));
+const page = await Effect.runPromise(AppleListener.use(l => l.libraryPage("songs")).pipe(
+  Effect.provide(listenerLayer({ token, userToken: token })),
+  Effect.provideService(FetchHttpClient.Fetch, async () => Response.json({ data: [] })),
+));
+if (page.nextOffset !== null || qualifiesForScrobble(120000, null) !== null || reconcileWindow([], []) !== null) {
+  throw new Error("Unexpected listening result");
+}
 console.log("Published JSR entry points load in Bun with typed Effect services.");
 `,
   );
