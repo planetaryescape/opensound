@@ -37,6 +37,16 @@ import {
   type BrowserRefreshableTokens,
   type SpotifyBrowserSession,
 } from "./SpotifyBrowserSession";
+import {
+  acquireSpotifyWebPlayer,
+  isWebPlaybackSdkSupported,
+  loadSpotifyWebPlaybackSdk,
+  makeSpotifyWebPlayer,
+  SPOTIFY_WEB_PLAYBACK_SDK_URL,
+  SpotifyWebPlayerError,
+  type SpotifyWebPlayerController,
+  type SpotifyWebPlayerOptions,
+} from "./SpotifyWebPlayer";
 
 const browserHttpClientLayer = Layer.mergeAll(
   FetchHttpClient.layer,
@@ -289,6 +299,57 @@ export class SpotifyBrowser extends Context.Service<
 }
 
 export type SpotifyBrowserClient = SpotifyBrowser["Service"];
+
+export const createSpotifyBrowserPlayer = (
+  spotify: SpotifyBrowserClient,
+  options: Omit<SpotifyWebPlayerOptions, "getOAuthToken">,
+): SpotifyWebPlayerController =>
+  makeSpotifyWebPlayer({
+    ...options,
+    getOAuthToken: () =>
+      Effect.gen(function* () {
+        const tokens = spotify.auth.getTokens();
+        if (tokens === undefined) {
+          return yield* new SpotifyConfigurationError({
+            message: "No Spotify session tokens available for Web Playback.",
+          });
+        }
+
+        if (tokens.accessTokenExpiresAt - Date.now() > 60_000) {
+          return tokens.accessToken;
+        }
+
+        const refreshed = yield* spotify.auth.refreshToken(tokens.refreshToken);
+        return refreshed.accessToken;
+      }),
+  });
+
+export {
+  acquireSpotifyWebPlayer,
+  isWebPlaybackSdkSupported,
+  loadSpotifyWebPlaybackSdk,
+  makeSpotifyWebPlayer,
+  SPOTIFY_WEB_PLAYBACK_SDK_URL,
+  SpotifyWebPlayerError,
+};
+export type {
+  SpotifySdkDeviceEvent,
+  SpotifySdkErrorEvent,
+  SpotifySdkNamespace,
+  SpotifySdkPlayer,
+  SpotifySdkPlayerInit,
+  SpotifyWebPlaybackAlbum,
+  SpotifyWebPlaybackArtist,
+  SpotifyWebPlaybackImage,
+  SpotifyWebPlaybackState,
+  SpotifyWebPlaybackTrack,
+  SpotifyWebPlayerController,
+  SpotifyWebPlayerErrorReason,
+  SpotifyWebPlayerOptions,
+  SpotifyWebPlayerSnapshot,
+  SpotifyWebPlayerStatus,
+  WebPlaybackSupportEnvironment,
+} from "./SpotifyWebPlayer";
 
 export {
   createPkceCodeChallenge,
