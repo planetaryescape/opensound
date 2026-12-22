@@ -52,6 +52,12 @@ export {
 } from "./errors/SpotifyError";
 export { AUTHORIZE_URL, BASE_ACCOUNTS_URL, BASE_API_URL, TOKEN_URL } from "./constants";
 export { getAuthorizationUrl } from "./utils/getAuthorizationUrl";
+export {
+  getUsablePlaybackDevices,
+  selectPlaybackDevice,
+  type SelectPlaybackDeviceOptions,
+  type UsableDevice,
+} from "./utils/selectPlaybackDevice";
 export type { SpotifyRequestError } from "./errors/SpotifyError";
 export type {
   SpotifyApiOptions,

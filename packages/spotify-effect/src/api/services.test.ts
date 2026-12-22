@@ -85,9 +85,7 @@ describe("service layers", () => {
       );
 
       expect(await result).toEqual(response);
-      expect(requests[0]?.url).toBe(
-        `https://api.spotify.com/v1/albums/${albumFixture.id}/tracks`,
-      );
+      expect(requests[0]?.url).toBe(`https://api.spotify.com/v1/albums/${albumFixture.id}/tracks`);
     },
   );
 
@@ -227,6 +225,26 @@ describe("service layers", () => {
 
     expect(await devicesResult).toEqual(devicesResponseFixture.devices);
     expect(await queueResult).toEqual(queueFixture);
+  });
+
+  it("returns null on 204 No Content for playback info and currently playing", async () => {
+    const { result: playbackResult } = runWithLayer(
+      new Response(null, { status: 204 }),
+      Effect.gen(function* () {
+        const player = yield* Player;
+        return yield* player.getPlaybackInfo();
+      }),
+    );
+    const { result: currentResult } = runWithLayer(
+      new Response(null, { status: 204 }),
+      Effect.gen(function* () {
+        const player = yield* Player;
+        return yield* player.getCurrentlyPlayingTrack();
+      }),
+    );
+
+    expect(await playbackResult).toBeNull();
+    expect(await currentResult).toBeNull();
   });
 
   it("wires Playlists through the composed layer", async () => {

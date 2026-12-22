@@ -24,11 +24,11 @@ export class Player extends Context.Service<
   {
     readonly getPlaybackInfo: (
       options?: GetPlaybackInfoOptions,
-    ) => Effect.Effect<CurrentlyPlayingContext, SpotifyRequestError>;
+    ) => Effect.Effect<CurrentlyPlayingContext | null, SpotifyRequestError>;
     readonly getMyDevices: () => Effect.Effect<Device[], SpotifyRequestError>;
     readonly getCurrentlyPlayingTrack: (
       options?: GetCurrentlyPlayingTrackOptions,
-    ) => Effect.Effect<CurrentlyPlaying, SpotifyRequestError>;
+    ) => Effect.Effect<CurrentlyPlaying | null, SpotifyRequestError>;
     readonly getRecentlyPlayedTracks: (
       options?: GetRecentlyPlayedTracksOptions,
     ) => Effect.Effect<CursorBasedPaging<PlayHistory>, SpotifyRequestError>;

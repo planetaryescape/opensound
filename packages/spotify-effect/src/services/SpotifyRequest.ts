@@ -95,6 +95,14 @@ const decodeSuccessResponseWithSchema = <A>(
     });
   });
 
+const decodeOptionalSuccessResponseWithSchema = <A>(
+  response: HttpClientResponse.HttpClientResponse,
+  schema: DecodableSchema<A>,
+): Effect.Effect<A | null, SpotifyRequestError> =>
+  response.status === 204
+    ? Effect.succeed(null)
+    : decodeSuccessResponseWithSchema(response, schema);
+
 const decodeFailureResponse = (
   response: HttpClientResponse.HttpClientResponse,
 ): Effect.Effect<never, SpotifyRequestError> =>
@@ -109,6 +117,7 @@ const decodeFailureResponse = (
       url: response.request.url,
       ...(decodedError.body === undefined ? null : { body: decodedError.body }),
       ...(decodedError.message === undefined ? null : { apiMessage: decodedError.message }),
+      ...(decodedError.reason === undefined ? null : { reason: decodedError.reason }),
     });
   });
 
@@ -354,6 +363,23 @@ const createSpotifyRequest = (
         `spotify.request GET ${path}`,
         withSpanAttrs(path, "GET", options, true),
       ),
+    getJsonOrNullWithSchema: <A>(
+      path: string,
+      schema: DecodableSchema<A>,
+      options?: SpotifyRequestOptions,
+    ) =>
+      Effect.withSpan(
+        makeRequestWithAuthRetry(
+          accessTokenResolver,
+          path,
+          (response) => decodeOptionalSuccessResponseWithSchema(response, schema),
+          retryConfig,
+          "GET",
+          options,
+        ),
+        `spotify.request GET ${path}`,
+        withSpanAttrs(path, "GET", options, true),
+      ),
     postJsonWithSchema: <A>(
       path: string,
       schema: DecodableSchema<A>,
@@ -438,6 +464,11 @@ export class SpotifyRequest extends Context.Service<
       schema: DecodableSchema<A>,
       options?: SpotifyRequestOptions,
     ) => Effect.Effect<A, SpotifyRequestError>;
+    readonly getJsonOrNullWithSchema: <A>(
+      path: string,
+      schema: DecodableSchema<A>,
+      options?: SpotifyRequestOptions,
+    ) => Effect.Effect<A | null, SpotifyRequestError>;
     readonly postJsonWithSchema: <A>(
       path: string,
       schema: DecodableSchema<A>,
@@ -491,6 +522,11 @@ export class SpotifyRequest extends Context.Service<
         schema: DecodableSchema<A>,
         options?: SpotifyRequestOptions,
       ) => provideClient(request.getJsonWithSchema(path, schema, options)),
+      getJsonOrNullWithSchema: <A>(
+        path: string,
+        schema: DecodableSchema<A>,
+        options?: SpotifyRequestOptions,
+      ) => provideClient(request.getJsonOrNullWithSchema(path, schema, options)),
       postJsonWithSchema: <A>(
         path: string,
         schema: DecodableSchema<A>,

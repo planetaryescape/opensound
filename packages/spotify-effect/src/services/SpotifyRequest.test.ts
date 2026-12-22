@@ -17,6 +17,45 @@ const requestEffect = <A>(
   }).pipe(Effect.provide(makeSpotifyLayer({ ...options, httpClientLayer }, credentials)));
 
 describe("SpotifyRequest", () => {
+  it("maps non-2xx responses to SpotifyHttpError including player error reason", async () => {
+    const { layer } = makeTestHttpClient(
+      () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              status: 404,
+              message: "Player command failed: No active device found",
+              reason: "NO_ACTIVE_DEVICE",
+            },
+          }),
+          {
+            status: 404,
+            headers: { "content-type": "application/json" },
+          },
+        ),
+    );
+
+    const error = await Effect.runPromise(
+      Effect.flip(
+        requestEffect(
+          (request) => request.putJson("/me/player/play"),
+          {},
+          { accessToken: "token" },
+          layer,
+        ),
+      ),
+    );
+
+    expect(error).toMatchObject({
+      _tag: "SpotifyHttpError",
+      status: 404,
+      method: "PUT",
+      url: "https://api.spotify.com/v1/me/player/play",
+      apiMessage: "Player command failed: No active device found",
+      reason: "NO_ACTIVE_DEVICE",
+    });
+  });
+
   it("maps non-2xx responses to SpotifyHttpError", async () => {
     const { layer } = makeTestHttpClient(
       () =>

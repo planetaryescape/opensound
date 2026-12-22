@@ -56,8 +56,8 @@ export class PlayerApi {
 
   public getPlaybackInfo(
     options?: GetPlaybackInfoOptions,
-  ): Effect.Effect<CurrentlyPlayingContext, SpotifyRequestError> {
-    return this.request.getJsonWithSchema(
+  ): Effect.Effect<CurrentlyPlayingContext | null, SpotifyRequestError> {
+    return this.request.getJsonOrNullWithSchema(
       "/me/player",
       GetPlaybackInfoResponseSchema,
       buildQuery(options),
@@ -72,8 +72,8 @@ export class PlayerApi {
 
   public getCurrentlyPlayingTrack(
     options?: GetCurrentlyPlayingTrackOptions,
-  ): Effect.Effect<CurrentlyPlaying, SpotifyRequestError> {
-    return this.request.getJsonWithSchema(
+  ): Effect.Effect<CurrentlyPlaying | null, SpotifyRequestError> {
+    return this.request.getJsonOrNullWithSchema(
       "/me/player/currently-playing",
       GetCurrentlyPlayingTrackResponseSchema,
       buildQuery(options),

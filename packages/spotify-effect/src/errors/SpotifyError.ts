@@ -13,6 +13,7 @@ export class SpotifyHttpError extends Data.TaggedError("SpotifyHttpError")<{
   readonly method: string;
   readonly url: string;
   readonly apiMessage?: string;
+  readonly reason?: string;
   readonly body?: unknown;
   readonly description?: string;
 }> {}
@@ -69,6 +70,7 @@ export interface SpotifyHttpErrorDetails {
   readonly method: string;
   readonly url: string;
   readonly apiMessage?: string;
+  readonly reason?: string;
   readonly body?: unknown;
   readonly description?: string;
 }
@@ -79,6 +81,7 @@ export const makeSpotifyHttpError = (details: SpotifyHttpErrorDetails): SpotifyH
     method: details.method,
     url: details.url,
     ...(details.apiMessage === undefined ? null : { apiMessage: details.apiMessage }),
+    ...(details.reason === undefined ? null : { reason: details.reason }),
     ...(details.body === undefined ? null : { body: details.body }),
     ...(details.description === undefined ? null : { description: details.description }),
   });
