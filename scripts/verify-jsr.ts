@@ -29,8 +29,8 @@ try {
 import { FetchHttpClient } from "effect/http";
 import { AppleCatalog, AppleListener, listenerLayer, catalogLayer, type CatalogError, type Song } from "@planetaryescape/opensound/apple-effect";
 import { qualifiesForScrobble, reconcileWindow } from "@planetaryescape/opensound";
-import { Tracks, type Track, type PrivateUser, type SpotifyRequestError } from "@planetaryescape/opensound";
-import { SpotifyBrowser } from "@planetaryescape/opensound/browser";
+import { Tracks, selectPlaybackDevice, type Track, type PrivateUser, type SpotifyRequestError } from "@planetaryescape/opensound";
+import { SpotifyBrowser, createSpotifyBrowserPlayer, isWebPlaybackSdkSupported } from "@planetaryescape/opensound/browser";
 import { makeNodeTelemetryLayer } from "@planetaryescape/opensound/otel-node";
 
 const profile: Effect.Effect<PrivateUser, SpotifyRequestError, SpotifyBrowser> = Effect.gen(function* () {
@@ -41,7 +41,14 @@ const track: Effect.Effect<Track, SpotifyRequestError, Tracks> = Effect.gen(func
   const tracks = yield* Tracks;
   return yield* tracks.getTrack("fixture");
 });
-if (!Effect.isEffect(profile) || !Effect.isEffect(track) || typeof makeNodeTelemetryLayer !== "function") {
+if (
+  !Effect.isEffect(profile) ||
+  !Effect.isEffect(track) ||
+  typeof makeNodeTelemetryLayer !== "function" ||
+  typeof selectPlaybackDevice !== "function" ||
+  typeof createSpotifyBrowserPlayer !== "function" ||
+  typeof isWebPlaybackSdkSupported !== "function"
+) {
   throw new Error("Published entry points are invalid");
 }
 const lookup: Effect.Effect<readonly Song[], CatalogError, AppleCatalog> =
